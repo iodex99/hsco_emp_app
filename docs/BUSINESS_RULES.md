@@ -272,5 +272,5 @@ muster and sign-ins).
 
 ## Month-end checklist (v1.16)
 1 Import (muster + swipes) · 2 Review exceptions (all reviewed) · 3 Corrections — done when HR confirms they are made
-in greytHR · 4 Download & share — done when the Excel or PDF is downloaded from the checklist itself (downloads
+in greytHR · 4 Download & share — done when the Excel is downloaded from the checklist itself (v1.16.3: Excel only) (downloads
 elsewhere don't count) · 5 Lock month. Stored on the month (`Period.checklist`), audit-logged (`period.checklist`).

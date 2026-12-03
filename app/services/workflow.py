@@ -60,7 +60,7 @@ def status(db: Session, period: Period) -> dict:
          "url": f"/periods/{period.key}", "by": gt.get("by", ""), "at": when(gt)},
         {"key": "share", "title": "Download & share", "done": bool(dl),
          "detail": (f"Downloaded here ({dl.get('what') or 'file'}) by {dl.get('by')}, {when(dl)}" if dl
-                    else "Download the Excel or PDF from here"), "url": "/exports"},
+                    else "Download the Excel from here"), "url": "/exports"},
         {"key": "lock", "title": "Lock month", "done": final,
          "detail": "Locked" if final else "Not locked yet — after the MIS", "url": f"/periods/{period.key}"},
     ]

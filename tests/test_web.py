@@ -2360,8 +2360,12 @@ def test_permission_report_under_permission(loaded):
         assert len(list(db.scalars(select(PermissionRow)))) == 7
     html = c.get("/?period=2026-10").text
     loc = html.split('id="loc-shares"')[1].split("</ul>")[0]
-    assert 'class="head"' in loc and ">Permission<" in loc and "from the Permission Report" in loc
-    assert 'data-loc="Permission"' not in loc                                   # a heading, no numbers of its own
+    # v1.16.3 (owner): WFH and On Duty are rows of the list itself — no "Permission" heading — and the total at the
+    # bottom covers everything
+    assert 'class="head"' not in loc and ">Permission<" not in loc and 'data-loc="Permission"' not in loc
+    assert "from the Permission Report" in loc
+    tot = loc.split('class="tot"')[1]
+    assert loc.index('data-perm="WFH"') < loc.index('class="tot"') and " days</small>" in tot
     wfh = loc.split('data-perm="WFH"')[1].split("</li>")[0]
     od = loc.split('data-perm="On Duty"')[1].split("</li>")[0]
     assert "<b>1 headcount</b><small>2 days</small>" in wfh and "<b>1 headcount</b><small>1 day</small>" in od
@@ -2391,7 +2395,7 @@ def test_month_end_checklist_steps(loaded):
     assert [*steps()] == ["import", "review", "correct", "share", "lock"]
     assert not steps()["correct"]["done"] and not steps()["share"]["done"]
     html = c.get("/?period=2026-10").text
-    assert 'data-cl="done"' in html and 'data-cl-dl="excel"' in html and 'data-cl-dl="pdf"' in html
+    assert 'data-cl="done"' in html and 'data-cl-dl="excel"' in html and 'data-cl-dl="pdf"' not in html   # Excel only
     c.get("/exports/2026-10.xlsx")                                 # downloaded elsewhere: the step stays open
     assert not steps()["share"]["done"]
     tok = {"X-CSRF-Token": csrf_of(c, "/")}

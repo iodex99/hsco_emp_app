@@ -305,6 +305,15 @@ def period_metrics(db: Session, period: Period) -> dict:
                          for k, v in sorted(loc_mix.items(), key=lambda x: (-len(loc_who[x[0]]), -x[1]))],
         "loc_people": len({e for c in loc_who.values() for e in c}),
         "permission_mix": {"source": perm["source"], "rows": perm["rows"]},
+        # one list (owner, v1.16.3): the places and WFH / On Duty together, by headcount, with one total
+        "where_rows": sorted(
+            [{"label": k, "people": len(loc_who[k]), "count": v, "unit": "punches", "kind": "loc",
+              "pct": round(100 * v / loc_total, 1) if loc_total else 0} for k, v in loc_mix.items()]
+            + [{**x, "unit": "days", "kind": "perm", "pct": None} for x in perm["rows"] if x["people"]],
+            key=lambda x: (-x["people"], -x["count"], x["label"])),
+        "where_people": len({e for c in loc_who.values() for e in c}
+                            | {e for rows in perm["who"].values() for e, _v in rows}),
+        "where_days": sum(x["count"] for x in perm["rows"]),
         "late_by_weekday": [{"wd": w, "count": late_by_wd.get(w, 0)} for w in WD_ORDER],
         "in_time_hist": arrivals["rows"],
         "arrivals_earlier": arrivals["earlier"],

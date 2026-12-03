@@ -187,9 +187,11 @@ three cards (Leave deductions, Unapplied leave, Exceptions to review) — the at
 - **Daily attendance**: four stacked bars — present (not WFH), WFH, leave (incl. comp-off), unapplied leave; a WFH
   day's halves count as WFH, not present, so the bar adds up to the people with a working day.
 - **Where people punched**: per place, people (distinct) then punches and share of punches; bar = people ÷ head
-  count. Under **Permission** (a heading): WFH and On Duty — people and days (distinct person-days) from the
-  Permission Report (status approved / applied / pending; withdrawn / rejected excluded), or, without a report, from
-  sign-ins tagged Work from home / On-duty. Sign-ins tagged Permission are left out.
+  count. WFH and On Duty (v1.16.3: rows of the same list, no "Permission" heading) — headcount and days (distinct
+  person-days) from the Permission Report (status approved / applied / pending; withdrawn / rejected excluded), or,
+  without a report, from sign-ins tagged Work from home / On-duty. Sign-ins tagged Permission are left out. All rows
+  sorted by headcount; **Total** (last row) = distinct headcount over every row, all punches and all WFH / On Duty days
+  (`where_rows`, `where_people`, `where_days` in `period_metrics`).
 
 ## Wording (v1.16.2, owner)
 A number of employees is always written **headcount** ("8 headcount · 53 days", "1 headcount"), in the app, PDFs and

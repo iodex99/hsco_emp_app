@@ -337,3 +337,9 @@ the browser at 1440 and 1100 px wide.
 Locations, Review queue, employee page, Settings and Import files (text outside code); no "people" in any cell or
 sheet name of the payroll and the punches & locations workbooks; *Headcount Movement* sheet; Board Summary
 "Headcount …" rows. Earlier tests updated for the new words.
+
+## v1.16.3 — one list, Excel-only checklist download
+`test_permission_report_under_permission` now checks WFH / On Duty rows inside the list, no Permission heading, the
+Total row last with days; `test_month_end_checklist_steps` checks step 4 has the Excel button only. Real-data copy:
+list Office (biometric) 77 · Client 32 · Office 14 · On Duty 7 / 12 days · WFH 7 / 7 days · Total 94 headcount,
+3848 punches, 19 days; On Duty click-through titled "On Duty"; no console errors.

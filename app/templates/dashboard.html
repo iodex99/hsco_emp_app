@@ -24,7 +24,7 @@
 </div>
 
 {% if can_hr and wf %}
-<div class="card mb" id="checklist"><div class="hd"><h2>Month-end checklist {{ ui.info('The five steps of the month end: import the files, review the open exceptions (WFH above the limit and Group not set), confirm the corrections are made in greytHR, download the Excel or PDF from here, and lock the month after the MIS. Steps 3 and 4 turn green only when done here.') }}</h2><span class="sub">{{ 'All done' if wf.all_done else 'Step ' ~ (wf.current + 1) ~ ' of 5' }}</span></div>
+<div class="card mb" id="checklist"><div class="hd"><h2>Month-end checklist {{ ui.info('The five steps of the month end: import the files, review the open exceptions (WFH above the limit and Group not set), confirm the corrections are made in greytHR, download the Excel from here, and lock the month after the MIS. Steps 3 and 4 turn green only when done here.') }}</h2><span class="sub">{{ 'All done' if wf.all_done else 'Step ' ~ (wf.current + 1) ~ ' of 5' }}</span></div>
   <div class="bd"><div class="steps">
   {% for s in wf.steps %}
     <div class="step {{ 'done' if s.done }} {{ 'cur' if loop.index0 == wf.current and not wf.all_done }}" data-step="{{ s.key }}">
@@ -32,7 +32,7 @@
       <a class="t" href="{{ s.url }}">{{ s.title }}</a><div class="d">{{ s.detail }}</div>
       {% if s.key == 'review' %}<div class="bar {{ 'ok' if s.progress >= 1 }}" style="max-width:160px"><i style="width:{{ (s.progress*100)|round }}%"></i></div>{% endif %}
       {% if s.key == 'correct' %}<div class="acts">{% if s.done %}<button class="btn sm ghost" type="button" data-cl="undo" title="Mark as not yet made in greytHR">{{ ui.icon('undo-2','sm') }} Undo</button>{% else %}<button class="btn sm" type="button" data-cl="done" title="Confirm that the corrections of this month are made in greytHR">{{ ui.icon('check','sm') }} Made in greytHR</button>{% endif %}</div>{% endif %}
-      {% if s.key == 'share' %}<div class="acts"><button class="btn sm {{ 'sec' if s.done }}" type="button" data-cl-dl="excel" title="Download the payroll Excel of {{ period.label }}">{{ ui.icon('file-spreadsheet','sm') }} Excel</button><button class="btn sm sec" type="button" data-cl-dl="pdf" title="Download the full report of {{ period.label }} as PDF">{{ ui.icon('file-down','sm') }} PDF</button></div>{% endif %}
+      {% if s.key == 'share' %}<div class="acts"><button class="btn sm {{ 'sec' if s.done }}" type="button" data-cl-dl="excel" title="Download the payroll Excel of {{ period.label }}">{{ ui.icon('file-spreadsheet','sm') }} Excel</button></div>{% endif %}
       {% if s.key == 'lock' and period.status == 'DRAFT' %}<div class="acts"><form method="post" action="/periods/{{ key }}/finalise" class="inline" data-confirm="Lock {{ period.label }}? Do this once the MIS is done: imports and corrections are closed until an admin unlocks the month.">{{ ui.csrf_field() }}<input type="hidden" name="back" value="/?period={{ key }}"><button class="btn sm {{ 'sec' if loop.index0 != wf.current }}">{{ ui.icon('lock','sm') }} Lock month</button></form></div>{% endif %}
     </div>
   {% endfor %}</div></div></div>
@@ -81,18 +81,13 @@
   {% set lt = m.location_mix|sum(attribute='count') %}{% set hc = [k.headcount, 1]|max %}{% set pm = m.permission_mix %}
   {% set COLS = ['#2e5bdb','#15b79e','#7b9cff','#f79009','#7a5af8','#f04438','#98a2b3','#ee46bc','#0ba5ec','#669f2a'] %}
   <div class="grid g2">
-    <div class="card"><div class="hd"><h2>Where headcount punched {{ ui.info('Headcount first (bold), then the punches. Each place: how many headcount punched there and their punches (share of all punches). Under Permission: headcount with a WFH or On Duty permission and the days — from the Permission Report when it is imported for the month (approved or applied; withdrawn / rejected left out), otherwise from sign-ins tagged Work from home / On-duty. The bar = headcount ÷ head count. Click a row to see who.') }}</h2><span class="sub">{{ m.loc_people }} headcount · {{ lt }} punches · click a row to see who</span></div><div class="bd" style="padding-top:6px">
-      <ul class="shares" id="loc-shares">{% for x in m.location_mix %}<li data-loc="{{ x.label }}" tabindex="0" role="button" title="See who punched here">
-        <span class="sl"><i style="background:{{ COLS[loop.index0 % 10] }}"></i>{{ x.label }}</span>
-        <span class="sb"><i style="width:{{ [100 * x.people / hc, 0.6]|max }}%;background:{{ COLS[loop.index0 % 10] }}"></i></span>
-        <span class="sv"><b>{{ x.people }} {{ 'headcount' }}</b><small>{{ x.count }} punches · {{ x.pct|n(1) }}%</small></span></li>
+    <div class="card"><div class="hd"><h2>Where headcount punched {{ ui.info('Headcount first (bold), then the instances. Each place: how many headcount punched there and their punches (share of all punches). WFH and On Duty: headcount and days — ' ~ ({'report': 'from the Permission Report (approved or applied; withdrawn / rejected left out)', 'punches': 'from sign-ins tagged Work from home / On-duty (no Permission Report for this month)'}.get(pm.source, 'none this month')) ~ '. Total = everyone in the list once. The bar = headcount ÷ head count. Click a row to see who.') }}</h2><span class="sub">{{ m.where_people }} headcount · {{ lt }} punches{{ (' · ' ~ m.where_days ~ ' WFH / On Duty days') if m.where_days }} · click a row to see who</span></div><div class="bd" style="padding-top:6px">
+      <ul class="shares" id="loc-shares">{% for x in m.where_rows %}{% set col = COLS[loop.index0 % 10] %}<li {% if x.kind == 'perm' %}data-perm="{{ x.label }}" title="See who had {{ x.label }}{{ ' — from the Permission Report' if pm.source == 'report' }}"{% else %}data-loc="{{ x.label }}" title="See who punched here"{% endif %} tabindex="0" role="button">
+        <span class="sl"><i style="background:{{ col }}"></i>{{ x.label }}</span>
+        <span class="sb"><i style="width:{{ [100 * x.people / hc, 0.6]|max }}%;background:{{ col }}"></i></span>
+        <span class="sv"><b>{{ x.people }} headcount</b><small>{{ x.count }} {{ x.unit if x.count != 1 else x.unit[:-1] }}{{ (' · ' ~ (x.pct|n(1)) ~ '%') if x.pct is not none }}</small></span></li>
       {% else %}<li class="muted tot">No punches this month.</li>{% endfor %}
-      {% if m.location_mix %}<li class="tot"><span class="sl">Total</span><span></span><span class="sv"><b>{{ m.loc_people }} headcount</b><small>{{ lt }} punches · 100%</small></span></li>{% endif %}
-      <li class="head" aria-hidden="false"><span class="sl">Permission</span><span></span><span class="sv"><small>{{ {'report': 'from the Permission Report', 'punches': 'from tagged sign-ins'}.get(pm.source, 'none this month') }}</small></span></li>
-      {% for x in pm.rows %}<li class="child" data-perm="{{ x.label }}" tabindex="0" role="button" title="See who had {{ x.label }}">
-        <span class="sl"><i style="background:{{ ['#f79009','#f04438'][loop.index0 % 2] }}"></i>{{ x.label }}</span>
-        <span class="sb"><i style="width:{{ [100 * x.people / hc, 0.6]|max if x.people else 0 }}%;background:{{ ['#f79009','#f04438'][loop.index0 % 2] }}"></i></span>
-        <span class="sv"><b>{{ x.people }} {{ 'headcount' }}</b><small>{{ x.count }} {{ 'day' if x.count == 1 else 'days' }}</small></span></li>{% endfor %}
+      {% if m.where_rows %}<li class="tot"><span class="sl">Total</span><span></span><span class="sv"><b>{{ m.where_people }} headcount</b><small>{{ lt }} punches{{ (' · ' ~ m.where_days ~ ' days') if m.where_days }}</small></span></li>{% endif %}
       </ul>
     </div></div>
     <div class="card"><div class="hd"><h2>Work from home {{ ui.info('A WFH day = a working day the person was present with a sign-in tagged Work from home (WFH on a Saturday the office is closed is listed but not counted). Allowed: ' ~ (policy.wfh_limit_days|n) ~ ' days a month; each day over the limit takes ' ~ (policy.wfh_excess_deduction_days|n) ~ ' day of leave unless approved.') }}</h2><span class="sub">allowed: {{ policy.wfh_limit_days|n }} days a month</span></div><div class="bd" style="padding-top:4px">
@@ -195,7 +190,7 @@ document.querySelectorAll('#attn [data-flag]').forEach((a) => a.addEventListener
 }));
 // where headcount punched / permissions: who
 document.querySelectorAll('#loc-shares [data-loc]').forEach((li) => onKey(li, () => drill(li.dataset.loc, 'punches made here, ' + M.period.label, M.drill.loc[li.dataset.loc] || [], {label: 'Punches', dec: 0})));
-document.querySelectorAll('#loc-shares [data-perm]').forEach((li) => onKey(li, () => drill('Permission — ' + li.dataset.perm, M.period.label + ' · ' + ({report: 'Permission Report', punches: 'tagged sign-ins'}[M.permission_mix.source] || ''), M.drill.perm[li.dataset.perm] || [], {label: 'Days', dec: 0})));
+document.querySelectorAll('#loc-shares [data-perm]').forEach((li) => onKey(li, () => drill(li.dataset.perm, M.period.label + ' · ' + ({report: 'Permission Report', punches: 'tagged sign-ins'}[M.permission_mix.source] || ''), M.drill.perm[li.dataset.perm] || [], {label: 'Days', dec: 0})));
 // By group: a row opens the headcount of that group with their figures
 document.querySelectorAll('#grp tr[data-grp]').forEach((tr) => tr.addEventListener('click', () => { const g = tr.dataset.grp;
   HSCO.drill({title: 'Group ' + g, sub: M.period.label, who: M.who, href: emp, csv: 'group-' + g + '-' + KEY,

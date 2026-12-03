@@ -267,11 +267,12 @@ Click **PDF ▾** (next to Excel) on the Overview, Insights, Payroll leave sheet
 - **Import files** now also takes the greytHR **Date of Leaving** report (upload the whole list each time — only the
   people in the app are used) and the **Permission Report** (WFH / On Duty / Regularization requests).
 - **Month-end checklist** on the Overview: after the corrections are made in greytHR click **Made in greytHR** (step 3
-  turns green; *Undo* if clicked by mistake). Download the **Excel** or **PDF** from step 4 to turn it green
+  turns green; *Undo* if clicked by mistake). Download the **Excel** from step 4 to turn it green
   (downloads from elsewhere still work but don't tick the step). Then **Lock month**.
 - Click **Total head count** for everyone in the month. Leave deductions and unapplied leave are in the Attendance
   tab; *Needs attention* is at the bottom.
-- **Work location**: Permission → WFH and On Duty (people, days) from the Permission Report.
+- **Work location**: WFH and On Duty are rows of *Where headcount punched* (headcount, days) from the Permission
+  Report; the Total row at the bottom covers the whole list (v1.16.3).
 - **Insights** is now called **Details**; the People tab is now **Headcount**.
 - v1.16.2: counts of employees say **headcount** everywhere ("42 headcount"), in the app, the PDFs and
   the Excel (sheet *Headcount Movement*).

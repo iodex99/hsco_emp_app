@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.16.3 — 2026-12-03 — one "Where headcount punched" list; checklist downloads the Excel only
+Owner: "remove the pdf button from the progress bar" / "club wfh and on duty in the above list only with the list and
+remove "permission" the word and it as a category and the total shall come down below with the whole total".
+- Month-end checklist, step 4 *Download & share*: only the **Excel** button (the PDF stays in the page's PDF menu).
+- **Where headcount punched**: WFH and On Duty are rows of the list like the places (headcount, days), all sorted by
+  headcount; the *Permission* heading is gone (also from the click-through title). The **Total** row is last and
+  covers everything: everyone in the list once, all punches and the WFH / On Duty days. Where WFH / On Duty come
+  from (Permission Report or tagged sign-ins) is in the "i" and on each row's tooltip.
+
 ## 1.16.2 — 2026-11-28 — "people" → "headcount" everywhere
 Owner: "the word "people" changes to "headcount" everywhere" / "in the downloaded excel as well".
 - Every count of employees reads **headcount**, singular or plural: "42 headcount", "1 headcount", "Total · 97
