@@ -107,6 +107,14 @@ including exported file names. Decision (developer): for people following greytH
 own muster (same weekday that month, then the 3 months before), the firm's rule (Sundays, closed Saturdays) only when
 there is no evidence; a policy beats the person's own hours setting.
 
+## Owner requests, 07-Dec-2026 (v1.17)
+A third Attendance box "leaves taken" (headcount red, days grey, click for details); move "comp offs earned" from
+Hours to Attendance as it is; let the user choose the period — quarterly, half yearly, yearly, everything, or chosen
+months — with the reports following. Decisions (developer): quarters / halves / years are the financial year
+(April–March); a period combines each person's months (sums, weighted averages); comparison only with an equally
+calculated previous period; the payroll leave sheet, Details and the other pages stay monthly (payroll is monthly);
+the full-report PDF stays monthly.
+
 ## Owner request, 28-Nov-2026 (v1.16.2)
 "The word "people" changes to "headcount" everywhere", "in the downloaded excel as well". Decision (developer):
 counts and labels of employees say headcount (also for one: "1 headcount"); "person" meaning an individual stays.

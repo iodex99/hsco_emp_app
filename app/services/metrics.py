@@ -66,8 +66,20 @@ def hm(minutes: Optional[float]) -> str:
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
+def _bounds(period) -> tuple[date, date]:
+    """First and last day covered: a month, or a multi-month span (services/span.py)."""
+    if getattr(period, "is_range", False):
+        return period.start, period.end
+    y, m = period.year, period.month
+    return date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+
+
 def results_for(db: Session, period: Period, with_days: bool = True) -> list[MonthResult]:
-    """with_days=False skips the day-by-day detail (~20 KB JSON per row) when only figures and flags are needed."""
+    """with_days=False skips the day-by-day detail (~20 KB JSON per row) when only figures and flags are needed.
+    A multi-month span gives each person's months combined into one result."""
+    if getattr(period, "is_range", False):
+        from app.services.span import combined_results
+        return combined_results(db, period.periods, with_days)
     q = select(MonthResult).where(MonthResult.period_id == period.id).order_by(MonthResult.emp_no)
     if not with_days:
         q = q.options(defer(MonthResult.days))
@@ -78,9 +90,7 @@ def compute_kpis(db: Session, period: Period, policy=None, res=None, emps=None) 
     policy = policy or get_policy(db)
     res = res if res is not None else results_for(db, period, with_days=False)
     emps = emps if emps is not None else scoped_employees(db, policy)
-    y, m = period.year, period.month
-    month_start = date(y, m, 1)
-    month_end = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+    month_start, month_end = _bounds(period)
     D = [r.data for r in res]
 
     def tot(k):
@@ -122,6 +132,9 @@ def compute_kpis(db: Session, period: Period, policy=None, res=None, emps=None) 
     kpis["shortfall_people"] = sum(1 for d in D if (d.get("balance_hours") or 0) < -HOURS_PEOPLE_LIMIT)
     kpis["excess_people"] = sum(1 for d in D if (d.get("balance_hours") or 0) > HOURS_PEOPLE_LIMIT)
     kpis["compoff_people"] = sum(1 for d in D if (d.get("compoff_earned") or 0) > 0)
+    # leaves taken (owner, v1.17): leave incl. comp-off taken — headcount and days
+    kpis["leave_people"] = sum(1 for d in D if (d.get("pl_days") or 0) + (d.get("cof_days") or 0) > 0)
+    kpis["leave_taken_days"] = round(sum((d.get("pl_days") or 0) + (d.get("cof_days") or 0) for d in D), 2)
     present_days = sum(d.get("days_present", 0) for d in D)
     kpis["present_days"] = round(present_days, 1)
     kpis["attendance_rate"] = round(100 * present_days / max(1, sum(d.get("total_week_days", 0) - d.get("holidays", 0) for d in D)), 1)
@@ -191,13 +204,14 @@ def arrival_ranges(D: list[dict]) -> dict:
             "earlier": earlier}
 
 
-def permission_mix(db: Session, period: Period, res, excl: set) -> dict:
+def permission_mix(db: Session, period, res, excl: set) -> dict:
     """WFH and On Duty under "Permission": from the Permission Report when one is imported for the month (approved
     or applied requests; withdrawn / rejected left out), else from sign-ins tagged Work from home / On-duty.
     Each: headcount and days (instances)."""
     from app.importers.parsers import PERMISSION_COUNTED
     scope = {r.emp_no for r in res if r.group not in excl}
-    rows = list(db.scalars(select(PermissionRow).where(PermissionRow.period_id == period.id)))
+    ids = [p.id for p in period.periods] if getattr(period, "is_range", False) else [period.id]
+    rows = list(db.scalars(select(PermissionRow).where(PermissionRow.period_id.in_(ids))))
     who = {k: defaultdict(set) for k in PERMISSION_KINDS}
     if rows:
         source = "report"
@@ -223,14 +237,24 @@ def loc_label(s: dict) -> str:
     return s.get("loc") or ("Office (biometric)" if (s.get("type") or "").lower() == "astra" else s.get("type") or "Other")
 
 
-def period_metrics(db: Session, period: Period) -> dict:
+def period_metrics(db: Session, period, span=None) -> dict:
+    """The Overview's figures for a month, or for a multi-month span (quarter / half / year / all / custom, v1.17):
+    then each person's months are combined and every figure covers the whole span."""
+    if span is not None and span.is_range:
+        period = span
+    multi = getattr(period, "is_range", False)
     policy = get_policy(db)
     res = results_for(db, period)
     emps = scoped_employees(db, policy)
     D = [r.data for r in res]
     kpis = compute_kpis(db, period, policy, res, emps)
-    prev = previous_period(db, period)
-    prev_kpis = compute_kpis(db, prev, policy, None, emps) if prev and prev.computed_at else None
+    if multi:
+        prev = period.previous(db)
+        # compared only with a period before that has as many calculated months (3 months vs 1 would mislead)
+        prev_kpis = compute_kpis(db, prev, policy, None, emps) if prev.periods and len(prev.periods) == len(period.periods) else None
+    else:
+        prev = previous_period(db, period)
+        prev_kpis = compute_kpis(db, prev, policy, None, emps) if prev and prev.computed_at else None
 
     # flags (retired codes of months finalised before v1.13 are left out)
     flag_counts = Counter()
@@ -266,7 +290,8 @@ def period_metrics(db: Session, period: Period) -> dict:
             if dd.get("very_late") or (dd.get("late_min") or 0) > policy.very_late_min:
                 late_by_wd[dd["wd"]] += 1
                 late_who[dd["wd"]][r.emp_no] += 1
-            dc, dw = daily[dd["date"]], daily_who[dd["date"]]
+            bucket = dd["date"][:7] if multi else dd["date"]      # a span: one bar per month (days)
+            dc, dw = daily[bucket], daily_who[bucket]
             if dd["type"] == "WORKDAY":
                 for b in (dd["b1"], dd["b2"]):
                     b = "leave" if b in ("compoff", "lop") else b      # chart series: present / leave / absent
@@ -293,7 +318,9 @@ def period_metrics(db: Session, period: Period) -> dict:
     arrivals = arrival_ranges([d for d in D if d.get("group") not in excl])
     perm = permission_mix(db, period, res, excl)
     return {
-        "period": {"key": period.key, "label": period.label, "status": period.status},
+        "period": {"key": period.key, "label": period.label, "status": period.status, "range": multi,
+                   "months": [p.key for p in period.periods] if multi else [period.key]},
+        "multi": multi,
         "kpis": kpis,
         "prev_kpis": prev_kpis,
         "prev_label": prev.label if prev and prev_kpis else "",
@@ -317,7 +344,8 @@ def period_metrics(db: Session, period: Period) -> dict:
         "late_by_weekday": [{"wd": w, "count": late_by_wd.get(w, 0)} for w in WD_ORDER],
         "in_time_hist": arrivals["rows"],
         "arrivals_earlier": arrivals["earlier"],
-        "daily": [{"date": k, "wd": WD_ORDER[date.fromisoformat(k).weekday()],
+        "daily": [{"date": k, "wd": "" if multi else WD_ORDER[date.fromisoformat(k).weekday()],
+                   "label": (date(int(k[:4]), int(k[5:7]), 1).strftime("%b %Y") if multi else k),
                    **{kk: round(vv, 1) for kk, vv in v.items()}} for k, v in sorted(daily.items())],
         "people": {k: v for k, v in people.items() if k != "tenure_who"},
         "top": top_lists(D, policy),
@@ -325,7 +353,7 @@ def period_metrics(db: Session, period: Period) -> dict:
         "present_all": [[d["emp_no"], d.get("days_present") or 0] for d in D
                         if (d.get("total_week_days") or 0) - (d.get("holidays") or 0) > 0
                         and (d.get("days_present") or 0) >= (d.get("total_week_days") or 0) - (d.get("holidays") or 0) - 1e-9],
-        "trend": trend(db),
+        "trend": [] if multi else trend(db),
         "who": who,
         # per person, for "who is in this group" (By group rows): present, leave, comp-off, unapplied leave, WFH, late
         # days, regularised days, deduction days
@@ -366,23 +394,37 @@ def top_lists(D: list[dict], policy) -> dict:
     }
 
 
-def movement(db: Session, period: Period, emps: dict) -> dict:
+def movement(db: Session, period, emps: dict) -> dict:
     y, m = period.year, period.month
-    month_start = date(y, m, 1)
-    month_end = date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+    month_start, month_end = _bounds(period)
     joiners = sorted([e for e in emps.values() if e.doj and month_start <= e.doj <= month_end], key=lambda e: e.doj)
     exits = sorted([e for e in emps.values() if e.dol and month_start <= e.dol <= month_end], key=lambda e: e.dol)
-    anniv = sorted([e for e in emps.values() if e.doj and e.doj.month == m and e.doj.year < y and not e.dol],
-                   key=lambda e: e.doj.day)
-    # exit candidates: in previous month's muster but not this month's, and no DOL
-    cur = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id == period.id).distinct()))
-    prev = previous_period(db, period)
-    cand = []
-    if prev:
-        prv = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id == prev.id).distinct()))
+    if getattr(period, "is_range", False):
+        # anniversaries in any month of the span (years at that month); possible exits: in an earlier month's
+        # muster of the span but not in the last one's, with no date of leaving
+        months, d = [], month_start
+        while d <= month_end:
+            months.append((d.year, d.month))
+            d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+        anniv = sorted([(e, yy) for e in emps.values() if not e.dol and e.doj for yy, mm in months
+                        if e.doj.month == mm and e.doj.year < yy], key=lambda x: (x[1], x[0].doj.month, x[0].doj.day))
+        ps = period.periods
+        cur = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id == ps[-1].id).distinct())) if ps else set()
+        prv = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id.in_([p.id for p in ps[:-1]]))
+                             .distinct())) if len(ps) > 1 else set()
         cand = [emps[e] for e in sorted(prv - cur) if e in emps and not emps[e].dol]
+    else:
+        anniv = [(e, y) for e in sorted([e for e in emps.values() if e.doj and e.doj.month == m and e.doj.year < y
+                                         and not e.dol], key=lambda e: e.doj.day)]
+        # exit candidates: in previous month's muster but not this month's, and no DOL
+        cur = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id == period.id).distinct()))
+        prev = previous_period(db, period)
+        cand = []
+        if prev:
+            prv = set(db.scalars(select(MusterRow.emp_no).where(MusterRow.period_id == prev.id).distinct()))
+            cand = [emps[e] for e in sorted(prv - cur) if e in emps and not emps[e].dol]
     # recent joiners (last 6 months) = probation watch
-    six = date(y, m, 1) - timedelta(days=183)
+    six = month_end - timedelta(days=183)
     recent = sorted([e for e in emps.values() if e.doj and six <= e.doj <= month_end and not e.dol], key=lambda e: e.doj)
     headcount_by_group = Counter((e.group or "(not set)") for e in emps.values() if e.is_active and not e.dol)
 
@@ -393,7 +435,7 @@ def movement(db: Session, period: Period, emps: dict) -> dict:
         "joiners": [row(e) for e in joiners],
         "exits": [row(e) for e in exits],
         "exit_candidates": [row(e) for e in cand],
-        "anniversaries": [row(e, {"years": y - e.doj.year}) for e in anniv],
+        "anniversaries": [row(e, {"years": yy - e.doj.year}) for e, yy in anniv],
         "recent_joiners": [row(e) for e in recent],
         "headcount_by_group": dict(sorted(headcount_by_group.items())),
         "tenure_buckets": _tenure(emps, month_end),

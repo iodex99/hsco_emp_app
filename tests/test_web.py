@@ -2012,7 +2012,7 @@ def test_overview_click_through_totals_info_and_pdf(loaded):
     assert "Unapplied leave (absent)" in html and "Unauthorised" not in html and "Missing punch" not in html
     assert html.count('class="info-i"') >= 25 and 'data-pdf="Overview October 2026"' in html
     assert 'data-pdf-full="2026-10"' in html and 'class="pdf-menu"' in html
-    assert "Attendance rate" not in html.split('class="kpis k2')[1].split("</div>\n\n")[0]       # card removed (owner)
+    assert "Attendance rate" not in html.split('id="att-cards"')[1].split("</div>\n\n")[0]       # card removed (owner)
     assert 'class="tl-grp"' in html and "data-tl-sum" in html and 'id="loc-shares"' in html and 'id="wfh-over"' in html
     assert "By category" not in html and ">By group" in html
     sheet = c.get("/periods/2026-10?f=fl-UNAUTHORISED_ABSENCE").text
@@ -2216,9 +2216,9 @@ def test_overview_glance_strip_first_with_last_month(loaded):
     for label in ("Late sitting &gt; 10 days", "Hours shortfall &gt; 20 h", "Excess hours &gt; 20 h", "Comp-offs earned"):
         assert label in html, label
     # the two cards moved into the Attendance tab; "Exceptions to review" card gone
-    card = html.split('class="kpis k2')[1].split('<div class="grid')[0]
+    card = html.split('id="att-cards"')[1].split('<div class="grid')[0]
     assert "Unapplied leave (absent)" in card and "Leave deductions" in card and "vs last month" in card
-    assert "Exceptions to review" not in html and html.index('data-pane="att"') < html.index('class="kpis k2')
+    assert "Exceptions to review" not in html and html.index('data-pane="att"') < html.index('id="att-cards"')
     with session_scope() as db:
         octo = db.scalar(select(Period).where(Period.year == 2026, Period.month == 10))
         k = MX.period_metrics(db, octo)["kpis"]
@@ -2491,3 +2491,83 @@ def test_headcount_wording_everywhere(loaded):
     wb = load_workbook(io.BytesIO(c.get("/exports/2026-10.xlsx").content))
     assert "Headcount Movement" in wb.sheetnames
     assert any(r[0] == "Headcount present all days" for r in wb["Board Summary"].iter_rows(values_only=True))
+
+# ---------------------------------------------------------------------------------------------- v1.17 (owner, 07-Dec)
+def test_attendance_cards_leaves_taken_and_compoffs(loaded):
+    """Owner: a third box 'leaves taken' next to leave deductions and unapplied leave — headcount in red, days in
+    grey, click for the details; 'comp offs earned' moved from Hours to Attendance as it is."""
+    from app.db import session_scope
+    from app.models import MonthResult
+    c = loaded
+    html = c.get("/?period=2026-10").text
+    cards = html.split('id="att-cards"')[1].split('<div class="grid')[0]
+    for label, drill in (("Leave deductions", "deduction"), ("Unapplied leave (absent)", "absent"),
+                         ("Leaves taken", "leaves"), ("Comp-offs earned", "compoff")):
+        assert label in cards and f'data-drill="{drill}"' in cards, label
+    assert cards.count('class="kpi ') == 4 and "<a class=\"kpi" not in cards          # boxes open their list
+    with session_scope() as db:
+        D = [r.data for r in db.scalars(select(MonthResult))]
+    n = sum(1 for d in D if (d.get("pl_days") or 0) + (d.get("cof_days") or 0) > 0)
+    days = sum((d.get("pl_days") or 0) + (d.get("cof_days") or 0) for d in D)
+    leaves = cards.split("Leaves taken")[1]
+    assert f'<div class="v">{n} <small>headcount · {days:g} days</small>' in leaves.replace(".0 days", " days")
+    seg = next(s for s in cards.split('<div class="kpi ')[1:] if "Leaves taken" in s)
+    assert n > 0 and seg.startswith("bad")                                   # headcount in red (the days stay grey)
+    hours = html.split('data-pane="hours"')[1].split("</section>")[0]
+    assert 'data-drill="compoff"' not in hours.split('<div class="grid')[0]             # the box left Hours
+    assert "leaves: ['Leaves taken'" in html and "{label: 'Comp-off', dec: 1}" in html
+
+
+def test_period_choice_quarter_year_custom_and_reports(loaded):
+    """Owner: 'let the user select the period as per their liking like quarterly, half yearly, yearly, everything,
+    even if they want to see only certain month … also the reports generated also shall work on the same lines'."""
+    from app.db import session_scope
+    from app.models import Period
+    from app.services import span as SP
+    from app.services import metrics as MX
+    c = loaded
+
+    def more_absence(d):
+        d["unauth_absent_days"] = (d.get("unauth_absent_days") or 0) + 1
+    _locked_september(more_absence)
+    with session_scope() as db:
+        octo = db.scalar(select(Period).where(Period.year == 2026, Period.month == 10))
+        q, h, y = (SP.resolve(db, octo, k) for k in ("q", "h", "y"))
+        assert (q.first, q.last, q.label) == ((2026, 10), (2026, 12), "Q3 FY 2026-27 (Oct–Dec 2026)")
+        assert (h.first, h.last) == ((2026, 10), (2027, 3)) and h.label.startswith("H2 FY 2026-27")
+        assert (y.first, y.last) == ((2026, 4), (2027, 3)) and y.coverage == "2 of 12 months calculated"
+        cu = SP.resolve(db, octo, "custom", "2026-10", "2026-09")                     # from / to swapped back
+        assert (cu.first, cu.last, cu.label, cu.coverage) == ((2026, 9), (2026, 10), "Sep–Oct 2026", "2 months")
+        assert SP.resolve(db, octo, "all").label == "All months (Sep–Oct 2026)"
+        assert not SP.resolve(db, octo, None).is_range
+        one = MX.period_metrics(db, octo)["kpis"]
+        two = MX.period_metrics(db, octo, cu)["kpis"]
+        assert two["headcount"] == one["headcount"]                                       # people, not person-months
+        assert two["absent_days"] == round(2 * one["absent_days"] + one["headcount"], 2)  # both months added up
+        assert two["leave_taken_days"] == round(2 * one["leave_taken_days"], 2)
+    # combining a person's months: sums, and averages weighted by days present
+    d = SP.combine([{"days_present": 10, "avg_in_min": 600, "pl_days": 1, "group": "BSS"},
+                    {"days_present": 30, "avg_in_min": 640, "pl_days": 2, "group": "ATA"}])
+    assert d["days_present"] == 40 and d["pl_days"] == 3 and d["avg_in_min"] == 630 and d["group"] == "ATA"
+    # the page
+    html = c.get("/?period=2026-10&span=custom&from=2026-09&to=2026-10").text
+    assert "<h1>Sep–Oct 2026</h1>" in html and "2 months" in html and "Attendance by month" in html
+    assert 'id="checklist"' not in html and "Lock month</button>" not in html and "data-pdf-full" not in html
+    assert 'href="/exports/span.xlsx?span=custom&amp;from=2026-09&amp;to=2026-10"' in html
+    assert "vs previous period" not in html                     # nothing to compare: Jul–Aug not calculated
+    qh = c.get("/?period=2026-10&span=q").text
+    assert "Q3 FY 2026-27 (Oct–Dec 2026)" in qh and "1 of 3 months calculated" in qh and "vs previous quarter" in qh
+    assert '<option value="q" selected>' in qh
+    # the workbook of the period
+    r = c.get("/exports/span.xlsx?span=custom&from=2026-09&to=2026-10")
+    assert r.status_code == 200 and 'filename="Attendance MIS - Sep-Oct 2026.xlsx"' in r.headers["content-disposition"]
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames == ["Contents", "Summary", "Employees", "Month by Month", "By group", "Headcount Movement"]
+    head = [v for v in next(wb["Summary"].iter_rows(min_row=5, max_row=5, values_only=True)) if v]
+    assert head[:4] == ["Metric", "September 2026", "October 2026", "Whole period"]
+    emp_rows = [r for r in wb["Employees"].iter_rows(min_row=6, values_only=True) if r[0]]
+    assert len(emp_rows) == two["headcount"] and all(r[3] == 2 for r in emp_rows)       # 2 months each
+    # a single month still downloads the payroll workbook; no month in the period → back to the month
+    assert c.get("/exports/span.xlsx?span=m&period=2026-10").headers["content-disposition"].endswith('October 2026.xlsx"')
+    r = c.get("/?period=2026-10&span=custom&from=2025-01&to=2025-03", follow_redirects=False)
+    assert r.status_code in (302, 303) and r.headers["location"].startswith("/?period=2026-10")

@@ -20,7 +20,9 @@
   if (ps) ps.addEventListener("change", () => {
     const k = ps.value, p = location.pathname;
     if (/^\/periods\/\d{4}-\d{2}/.test(p)) location.href = p.replace(/^\/periods\/\d{4}-\d{2}/, "/periods/" + k);
-    else { const u = new URL(location.href); u.searchParams.set("period", k); if (!["/", "/flags", "/reconciliation"].includes(p)) u.pathname = "/"; location.href = u; }
+    else { const u = new URL(location.href); u.searchParams.set("period", k); if (!["/", "/flags", "/reconciliation"].includes(p)) u.pathname = "/";
+      if (["custom", "all"].includes(u.searchParams.get("span"))) { u.searchParams.delete("span"); u.searchParams.delete("from"); u.searchParams.delete("to"); }
+      location.href = u; }
   });
 
   // ---------- toasts ----------

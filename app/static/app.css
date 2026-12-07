@@ -98,7 +98,12 @@ kbd{font-family:inherit;font-size:11px;color:var(--text-3);border:1px solid var(
 /* KPI */
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:16px 18px;box-shadow:var(--sh-xs);color:inherit;display:block;position:relative}
-a.kpi:hover{border-color:var(--brand-100);box-shadow:var(--sh-md);color:inherit}
+a.kpi:hover,.kpi[data-drill]:hover{border-color:var(--brand-100);box-shadow:var(--sh-md);color:inherit}
+.kpi[data-drill]{cursor:pointer}
+.span-form{display:flex;gap:6px;align-items:center;margin:0}
+.span-form select{height:36px}
+.span-custom{display:inline-flex;gap:6px;align-items:center}
+.span-custom[hidden]{display:none}
 .kpi .l{color:var(--text-3);font-size:13px;font-weight:500;display:flex;gap:8px;align-items:center}
 .kpi .l .ic{color:var(--text-4)}
 .kpi .v{font-size:28px;font-weight:650;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;line-height:1.15}

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from datetime import datetime
 
 import anyio
@@ -58,16 +58,28 @@ def pending_month(c: Ctx, p: Period):
 
 
 @router.get("/", response_class=HTMLResponse)
-def dashboard(period: Optional[str] = None, c: Ctx = Depends(viewer)):
-    p = pick_period(c, period)
+def dashboard(period: Optional[str] = None, span: Optional[str] = None, frm: Optional[str] = Query(None, alias="from"),
+              to: Optional[str] = None, c: Ctx = Depends(viewer)):
+    """The Overview of a month — or of a quarter / half year / year / all months / custom range (span=…, v1.17)."""
+    from app.services import span as SP
+    p = pick_period(c, period or (to if span == "custom" else None))
     if p is None:
         return render(c, "empty.html")
+    sp = SP.resolve(c.db, p, span, frm, to)
+    calc = [x for x in c.db.scalars(select(Period).where(Period.computed_at.is_not(None))
+                                    .order_by(Period.year.desc(), Period.month.desc()))]
+    if sp.is_range:
+        if not sp.periods:
+            return redirect(f"/?period={p.key}", f"No calculated month in {sp.label} yet.")
+        data = MX.period_metrics(c.db, p, sp)
+        return render(c, "dashboard.html", period=p, span=sp, m=data, labels=MX.FLAG_LABELS, wf=None,
+                      policy=get_policy(c.db), review_codes=WF.REVIEW_CODES, cmp_word=sp.cmp_word, calc_months=calc)
     if p.computed_at is None:
         return pending_month(c, p)
     data = MX.period_metrics(c.db, p)
     wf = WF.status(c.db, p)
-    return render(c, "dashboard.html", period=p, m=data, labels=MX.FLAG_LABELS, wf=wf, policy=get_policy(c.db),
-                  review_codes=WF.REVIEW_CODES)
+    return render(c, "dashboard.html", period=p, span=sp, m=data, labels=MX.FLAG_LABELS, wf=wf, policy=get_policy(c.db),
+                  review_codes=WF.REVIEW_CODES, calc_months=calc)
 
 
 @router.get("/insights", response_class=HTMLResponse)

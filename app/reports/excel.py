@@ -830,3 +830,113 @@ def _finish(wb, title: str, org: dict, status: str, guide=None, contents_lines=N
         if ws.title in colours:
             ws.sheet_properties.tabColor = colours[ws.title]
     wb.active = 0
+
+
+# ---------------------------------------------------------------------- a period of several months (v1.17)
+SPAN_KPIS = [("Total head count", "headcount"), ("New joinees", "new_joinees"), ("Left employees", "exits"),
+             ("Total attendance %", "attendance_rate"), ("Present days", "present_days"),
+             ("Headcount present all days", "present_all_days"),
+             ("Headcount with a leave deduction", "deduction_employees"), ("Leave deduction days", "deduction_days"),
+             ("Headcount with unapplied leave (absent)", "absent_people"), ("Unapplied leave (absent) days", "absent_days"),
+             ("Headcount who took leave", "leave_people"), ("Leaves taken (days, incl. comp-off)", "leave_taken_days"),
+             ("Leave days (PL etc.)", "leave_days"), ("Comp-off days taken", "compoff_days"),
+             ("Headcount who earned a comp-off", "compoff_people"), ("Comp-offs earned (days)", "compoff_earned"),
+             ("WFH days", "wfh_days"), ("Headcount who worked from home", "wfh_people"),
+             ("Avg hours / present day", "avg_work_hours"), ("Avg in-time", "avg_in_time"), ("Avg out-time", "avg_out_time"),
+             ("Persistently late employees", "persistent_late"), ("Regularised days", "regularised_days"),
+             ("Headcount late-sitting on more than 10 days", "late_sitting_people"),
+             ("Headcount with hours shortfall > 20 h", "shortfall_people"),
+             ("Headcount with excess hours > 20 h", "excess_people")]
+SPAN_GUIDE = [
+    ("Contents", NAVY, "This page: key figures of the period and every sheet."),
+    ("Summary", NAVY, "Each figure month by month, for the whole period and for the period before."),
+    ("Employees", NAVY, "Each person's months added up: attendance, leave, unapplied leave, deductions, WFH, hours."),
+    ("Month by Month", "2E7D32", "Per person and month: leave deduction days and leaves taken."),
+    ("By group", "2E7D32", "The period's totals for each employee group."),
+    ("Headcount Movement", "2E7D32", "Joiners and leavers in the period, with their dates."),
+]
+
+
+def build_span_workbook(db: Session, span) -> bytes:
+    """The Overview's period (quarter / half year / year / all months / custom range) as one workbook."""
+    from app.services.metrics import _breakdown, compute_kpis, movement, results_for, scoped_employees
+    org = _org(db)
+    pol = get_policy(db)
+    emps = scoped_employees(db, pol)
+    res = results_for(db, span, with_days=False)
+    months = span.periods
+    per_month = [compute_kpis(db, p, pol, None, emps) for p in months]
+    whole = compute_kpis(db, span, pol, res, emps)
+    prev = span.previous(db)
+    prev_k = compute_kpis(db, prev, pol, None, emps) if prev.periods and len(prev.periods) == len(months) else {}
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Summary"
+    _title(ws, org, f"Summary — {span.label}", len(months) + 4)
+    _header(ws, 5, ["Metric", *[p.label for p in months], "Whole period", prev.label if prev_k else "Period before", "Change"],
+            [44, *[13] * len(months), 15, 22, 12])
+    for i, (lab, key) in enumerate(SPAN_KPIS, start=6):
+        _put(ws, i, 1, lab, text=True)
+        for j, k in enumerate(per_month, start=2):
+            _put(ws, i, j, k.get(key), text=True)
+        c0 = len(months) + 2
+        cur, prv = whole.get(key), prev_k.get(key)
+        _put(ws, i, c0, cur, text=True).font = Font(bold=True)
+        _put(ws, i, c0 + 1, prv if prev_k else None, text=True)
+        if isinstance(cur, (int, float)) and isinstance(prv, (int, float)):
+            _put(ws, i, c0 + 2, round(cur - prv, 2)).number_format = '+0.##;-0.##;0'
+    ws.freeze_panes = "B6"
+
+    ws = wb.create_sheet("Employees")
+    rows = []
+    for r in res:
+        d = r.data
+        rows.append([r.emp_no, r.name, r.group, d.get("months"), d.get("days_present"), d.get("pl_days"), d.get("cof_days"),
+                     round((d.get("pl_days") or 0) + (d.get("cof_days") or 0), 2), d.get("unauth_absent_days"),
+                     d.get("wfh_days"), d.get("deduction_days"), d.get("actual_hours"), d.get("required_hours"),
+                     d.get("balance_hours"), d.get("very_late_days"), d.get("late_sitting_days"), d.get("compoff_earned")])
+    _table(ws, 5, ["Employee No", "Name", "Group", "Months", "Days present", "Leave", "Comp-off taken", "Leaves taken",
+                   "Unapplied leave (absent)", "WFH days", "Leave deduction days", "Actual hours", "Required hours",
+                   "+/- hours", "Days > 1 h late", "Late-sitting days", "Comp-offs earned"], rows,
+           [11, 24, 9, 8, 10, 8, 9, 9, 11, 9, 11, 10, 10, 9, 9, 10, 10], org, f"Employees — {span.label}")
+    ws.freeze_panes = "C6"
+
+    ws = wb.create_sheet("Month by Month")
+    by = {}
+    for i, p in enumerate(months):
+        for r in results_for(db, p, with_days=False):
+            row = by.setdefault(r.emp_no, [r.emp_no, r.name, r.group] + [None] * (2 * len(months)))
+            row[3 + i] = r.data.get("deduction_days")
+            row[3 + len(months) + i] = round((r.data.get("pl_days") or 0) + (r.data.get("cof_days") or 0), 2)
+    _table(ws, 5, ["Employee No", "Name", "Group", *[f"Deduction {p.label}" for p in months],
+                   *[f"Leaves taken {p.label}" for p in months]], [by[k] for k in sorted(by) if k in {r.emp_no for r in res}],
+           [11, 24, 9] + [14] * (2 * len(months)), org, f"Month by month — {span.label}")
+    ws.freeze_panes = "D6"
+
+    ws = wb.create_sheet("By group")
+    g = _breakdown([r.data for r in res], "group")
+    _table(ws, 5, ["Group", "Headcount", "Present days", "Leave", "Comp-off", "Unapplied leave (absent)", "WFH",
+                   "Late days", "Regularised", "Deduction days", "Hours vs required %"],
+           [[x["group"], x["headcount"], x.get("days_present"), x.get("pl_days"), x.get("cof_days"),
+             x.get("unauth_absent_days"), x.get("wfh_days"), x.get("late_days"), x.get("regularised_days"),
+             x.get("deduction_days"), x.get("hours_vs_required_pct")] for x in g],
+           [16, 11, 12, 9, 9, 14, 9, 9, 11, 12, 14], org, f"By group — {span.label}")
+
+    ws = wb.create_sheet("Headcount Movement")
+    mv = movement(db, span, emps)
+    mrows = [["Joined", e["emp_no"], e["name"], e["group"], e["doj"]] for e in mv["joiners"]] + \
+            [["Left", e["emp_no"], e["name"], e["group"], e["dol"]] for e in mv["exits"]]
+    _table(ws, 5, ["Movement", "Employee No", "Name", "Group", "Date"], mrows, [10, 11, 24, 10, 12], org,
+           f"Headcount movement — {span.label}")
+
+    status = "Locked" if span.status == "FINALISED" else ""
+    _finish(wb, f"Attendance MIS — {span.label}", org, status, guide=SPAN_GUIDE, contents_lines=[
+        ("Period", f"{span.label} · {span.coverage}"), ("Total head count", whole.get("headcount")),
+        ("Total attendance", f"{whole.get('attendance_rate')}%"),
+        ("Leave deductions", f"{whole.get('deduction_employees')} headcount · {whole.get('deduction_days')} days"),
+        ("Unapplied leave (absent)", f"{whole.get('absent_people')} headcount · {whole.get('absent_days')} days"),
+        ("Leaves taken", f"{whole.get('leave_people')} headcount · {whole.get('leave_taken_days')} days"),
+        ("Comp-offs earned", f"{whole.get('compoff_people')} headcount · {whole.get('compoff_earned')} days")])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

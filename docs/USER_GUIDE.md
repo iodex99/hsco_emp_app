@@ -263,6 +263,14 @@ Click **PDF ▾** (next to Excel) on the Overview, Insights, Payroll leave sheet
 - The app is now called **Attendance MIS**; downloaded files start with "Attendance MIS - …", and the desktop icon is
   "Attendance MIS" after the next re-install (the old icon still works until then).
 
+## v1.17 — choose the period; leaves taken
+- On the **Overview**, the selector next to *Excel* chooses what you see: **Month**, **Quarter**, **Half year**,
+  **Year** (financial year, April–March, around the month picked at the top), **All months**, or **Custom…** (pick
+  the first and last month, then *Show*). The title says which months, e.g. *Q3 FY 2026-27 (Oct–Dec 2026)*.
+- *Excel* and *PDF ▾ This page* then give that period. The checklist and *Lock month* show on single months.
+- **Attendance** tab: four boxes — leave deductions, unapplied leave, **leaves taken** and **comp-offs earned**.
+  Click a box for the people.
+
 ## v1.16 — leaving dates, permissions, checklist
 - **Import files** now also takes the greytHR **Date of Leaving** report (upload the whole list each time — only the
   people in the app are used) and the **Permission Report** (WFH / On Duty / Regularization requests).

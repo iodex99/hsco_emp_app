@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.17.0 — 2026-12-07 — Leaves taken and Comp-offs earned cards; quarter / half year / year / all / custom periods
+Owner: "a third box 'leaves taken' … the total headcount will be in red and the total number of leaves taken will be
+in grey … upon clicking the box details shall open" / "the 'comp offs earned' box … under hours needs to be shifted to
+the attendance as it is" / "let the user select the period … quarterly, half yearly, yearly, everything, even … only
+certain month … also the reports generated also shall work on the same lines".
+- **Attendance** now has four boxes in one line: Leave deductions · Unapplied leave (absent) · **Leaves taken**
+  (headcount with leave or comp-off taken, in red; the days in grey) · **Comp-offs earned** (moved from Hours, same
+  figures). Every box opens its list of people: leaves taken with Leave / Comp-off / Total columns and a total row;
+  on a month, deductions and unapplied leave also link to the payroll leave sheet filtered to them.
+- **Period** selector on the Overview: Month · Quarter · Half year · Year · All months · Custom (from / to months).
+  Quarters, halves and years are the financial year (April–March): October 2026 → Q3 FY 2026-27 (Oct–Dec 2026),
+  H2 FY 2026-27, FY 2026-27. Only calculated months count ("1 of 3 months calculated").
+  - Over several months each person's months are combined: days, hours and counts added up, averages weighted by days
+    present; head count = different people; the daily chart becomes **Attendance by month**.
+  - Comparison with the **previous quarter / half year / year / period** — only when that period has as many
+    calculated months (3 months against 1 would mislead).
+  - The month-end checklist and *Lock month* show on a single month only.
+  - **Excel** of the period: Contents, **Summary** (every figure month by month, the whole period, the period before
+    and the change), **Employees** (each person's months added up), **Month by Month** (deduction and leaves taken
+    per month), **By group**, **Headcount Movement**. File: `Attendance MIS - Aug-Oct 2026.xlsx`.
+  - **PDF ▾ This page** prints the period as shown; *Full report* stays a single-month report.
+  - The month picker at the top keeps the chosen kind (e.g. stays on Quarter).
+
 ## 1.16.3 — 2026-12-03 — one "Where headcount punched" list; checklist downloads the Excel only
 Owner: "remove the pdf button from the progress bar" / "club wfh and on duty in the above list only with the list and
 remove "permission" the word and it as a category and the total shall come down below with the whole total".

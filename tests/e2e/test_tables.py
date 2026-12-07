@@ -417,7 +417,7 @@ def test_full_report_pdf_has_every_report_with_contents(page):
     page; charts drawn completely; ranked lists print everyone; no screen-only hints."""
     pg = page
     pg.goto(pg.base + "/?period=2026-10")
-    assert pg.locator(".kpis.k2 > .kpi").count() == 2 and "Attendance rate" not in pg.inner_text(".kpis")
+    assert pg.locator("#att-cards > .kpi").count() == 4 and "Attendance rate" not in pg.inner_text(".kpis")
     with pg.expect_download(timeout=120000) as dl:
         pg.click(".pdf-menu summary")
         pg.click("[data-pdf-full]")

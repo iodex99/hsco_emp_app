@@ -343,3 +343,13 @@ sheet name of the payroll and the punches & locations workbooks; *Headcount Move
 Total row last with days; `test_month_end_checklist_steps` checks step 4 has the Excel button only. Real-data copy:
 list Office (biometric) 77 · Client 32 · Office 14 · On Duty 7 / 12 days · WFH 7 / 7 days · Total 94 headcount,
 3848 punches, 19 days; On Duty click-through titled "On Duty"; no console errors.
+
+## v1.17.0 — leaves taken, comp-offs box, periods
+`test_attendance_cards_leaves_taken_and_compoffs` (four boxes with their lists, red headcount + grey days, leaves =
+leave + comp-off, comp-offs box gone from Hours) and `test_period_choice_quarter_year_custom_and_reports` (FY quarter /
+half / year bounds and labels, custom swap, all months, combined figures = both months added up with people counted
+once, weighted averages, the page without checklist / lock / full report, comparison only with an equally
+calculated period, the period workbook's sheets and columns, single month → payroll workbook, empty period →
+redirect). Real-data copy rebuilt from the reference exports (+ locked July–September made from October): four boxes
+(leaves taken 50 headcount · 106.5 days; list Leave 51.5 + Comp-off 55), quarter / year / all / custom Aug–Oct views,
+Attendance by month chart, period Excel (Summary months + whole period), period PDF; no console errors.

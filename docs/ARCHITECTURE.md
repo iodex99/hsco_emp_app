@@ -408,3 +408,11 @@ content and give short columns their measured width (`doc.getTextWidth`). Menu: 
 ## Wording rule (v1.16.2)
 User-visible counts of employees use "headcount" (no singular / plural switch). Code names and data keys keep
 `people` (`m.people`, `wfh_people`, `"people"` JSON keys, `data-tab="people"`) — only text changed.
+
+## v1.17 — periods
+- `app/services/span.py` (Span, `resolve`, `combine`, `combined_results`, `calculated`). `metrics.results_for` /
+  `compute_kpis` / `movement` / `permission_mix` accept a Span (`is_range`, `start`, `end`, `periods`);
+  `period_metrics(db, month, span)` returns `multi`, monthly `daily` buckets and the previous span's kpis.
+- Route `/` reads `span`, `period`, `from`, `to`; `/exports/span.xlsx` (same parameters) →
+  `excel.build_span_workbook`. `ui.vs` says "vs {{ cmp_word }}" (route passes the span's word); `ui.kpi` takes
+  `attrs` (Overview boxes open lists); `ui.pdf_menu` hides *Full report* when no month key is given.

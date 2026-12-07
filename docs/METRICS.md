@@ -197,3 +197,17 @@ three cards (Leave deductions, Unapplied leave, Exceptions to review) — the at
 A number of employees is always written **headcount** ("8 headcount · 53 days", "1 headcount"), in the app, PDFs and
 Excel. Column headers that counted employees are *Headcount*; the Excel sheet of joiners / exits is *Headcount
 Movement*. "Person" is kept where it means one individual (per-person sheets, "each person's required hours").
+
+## Periods longer than a month (v1.17)
+`services/span.py`: `resolve(db, month, kind, from, to)` → a Span (m / q / h / y / all / custom; financial year
+April–March). For a multi-month span `combined_results` merges each person's MonthResults (`combine`: numbers summed;
+`avg_in_min`, `avg_out_min`, `avg_work_hours`, `avg_late_min` and similar weighted by days present; hours per day
+from the latest month; flags merged with "(in N months)"). Every Overview figure then follows its monthly definition
+over the whole span (e.g. *Present all days* = present every working day of the span; *Late sitting > 10 days* = more
+than 10 late-sitting days in the span). Joiners / leavers: date in the span; anniversaries: any month of the span;
+possible exits: in an earlier month's muster of the span but not the last one's. Comparison: the span of the same
+length just before, only if it has as many calculated months.
+
+## Leaves taken (v1.17)
+`leave_people` = headcount with leave days + comp-off days taken > 0 on working days; `leave_taken_days` = their
+total (leave incl. loss of pay counted as leave, plus comp-off taken), in half days.

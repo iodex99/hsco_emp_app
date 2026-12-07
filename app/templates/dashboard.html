@@ -1,26 +1,40 @@
 {% extends "base.html" %}
 {% import "_ui.html" as ui with context %}
-{% block title %}Overview {{ period.label }}{% endblock %}
+{% block title %}Overview {{ span.label if span is defined and span and span.is_range else period.label }}{% endblock %}
 {% block content %}
+{% set R = span is defined and span and span.is_range %}{% set ttl = span.label if R else period.label %}{% set per = 'period' if R else 'month' %}
 {% set k = m.kpis %}{% set pk = m.prev_kpis %}{% set key = period.key %}
 <div class="ph">
-  <div><h1>{{ period.label }}</h1>
-    <div class="sub">Overview · {{ k.headcount }} employees · {{ ui.status_badge(period) }}</div></div>
+  <div><h1>{{ ttl }}</h1>
+    <div class="sub">Overview · {{ k.headcount }} employees · {% if R %}<span class="badge b-grey" title="Calculated months in this period">{{ span.coverage }}</span>{% else %}{{ ui.status_badge(period) }}{% endif %}</div></div>
   <div class="actions">
-    <a class="btn sec" href="/exports/{{ key }}.xlsx">{{ ui.icon('file-spreadsheet','sm') }} Excel</a>
-    {{ ui.pdf_menu('Overview ' ~ period.label, period.key, period.label) }}
-    {% if can_hr and period.status == 'DRAFT' %}<form method="post" action="/periods/{{ key }}/finalise" class="inline" data-confirm="Lock {{ period.label }}? Do this once the MIS is done: imports and corrections are closed until an admin unlocks the month.">{{ ui.csrf_field() }}<input type="hidden" name="back" value="/?period={{ key }}"><button class="btn" title="Lock the month once the MIS is done">{{ ui.icon('lock','sm') }} Lock month</button></form>
+    {# period (owner, v1.17): a month, its financial-year quarter / half / year, all months, or a custom range #}
+    <form method="get" action="/" class="span-form" id="span-form">
+      <input type="hidden" name="period" value="{{ span.anchor if R and span.anchor else key }}">
+      <select name="span" id="span-kind" aria-label="Period" title="Show a month, quarter, half year, year, all months or a range">
+        {% for kk, lab in [('m', 'Month'), ('q', 'Quarter'), ('h', 'Half year'), ('y', 'Year'), ('all', 'All months'), ('custom', 'Custom…')] %}<option value="{{ kk }}" {{ 'selected' if (span.kind if span is defined and span else 'm') == kk }}>{{ lab }}</option>{% endfor %}
+      </select>
+      <span class="span-custom" {{ '' if R and span.kind == 'custom' else 'hidden' }}>
+        <select name="from" aria-label="From month">{% for x in (calc_months or [])|reverse %}<option value="{{ x.key }}" {{ 'selected' if R and span.kind == 'custom' and x.key == span.key[:7] }}>{{ x.label }}</option>{% endfor %}</select>
+        <span class="muted small">to</span>
+        <select name="to" aria-label="To month">{% for x in calc_months or [] %}<option value="{{ x.key }}" {{ 'selected' if (R and span.kind == 'custom' and x.key == span.key[-7:]) or (not R and x.key == key) }}>{{ x.label }}</option>{% endfor %}</select>
+        <button class="btn sm">Show</button>
+      </span>
+    </form>
+    <a class="btn sec" href="{{ ('/exports/span.xlsx?' ~ span.query) if R else '/exports/' ~ key ~ '.xlsx' }}">{{ ui.icon('file-spreadsheet','sm') }} Excel</a>
+    {{ ui.pdf_menu('Overview ' ~ ttl, '' if R else period.key, ttl) }}
+    {% if R %}{% elif can_hr and period.status == 'DRAFT' %}<form method="post" action="/periods/{{ key }}/finalise" class="inline" data-confirm="Lock {{ period.label }}? Do this once the MIS is done: imports and corrections are closed until an admin unlocks the month.">{{ ui.csrf_field() }}<input type="hidden" name="back" value="/?period={{ key }}"><button class="btn" title="Lock the month once the MIS is done">{{ ui.icon('lock','sm') }} Lock month</button></form>
     {% elif period.status == 'FINALISED' %}<span class="muted small" style="align-self:center">{{ ui.icon('lock','sm') }} Locked{{ (' by ' ~ period.finalised_by) if period.finalised_by }}{{ (' on ' ~ (period.finalised_at|dmy)) if period.finalised_at }}{% if can_admin %} · <a href="/periods/{{ key }}#unlock">unlock</a>{% endif %}</span>{% endif %}
   </div>
 </div>
 
 {# first (owner, v1.15/v1.16): the month at a glance, each figure against last month; click a figure for the headcount #}
 <div class="minis top5 mb" id="glance">
-  {{ ui.mini('Total head count', k.headcount, k.headcount, pk.headcount if pk else none, 'Everyone in this month’s muster (ignored groups such as OTHERS left out). Click to see everyone.', neutral=True, attrs='data-drill="headcount" role="button" tabindex="0"') }}
-  {{ ui.mini('New joinees', k.new_joinees, k.new_joinees, pk.new_joinees if pk else none, 'Date of joining in this month (employee master / Date of Joining report).', 'good' if k.new_joinees else '', neutral=True, attrs='data-drill="joiners" role="button" tabindex="0"') }}
-  {{ ui.mini('Left employees', k.exits, k.exits, pk.exits if pk else none, 'Date of leaving in this month (Date of Leaving report / employee master).', 'warn' if k.exits else '', attrs='data-drill="exits" role="button" tabindex="0"') }}
+  {{ ui.mini('Total head count', k.headcount, k.headcount, pk.headcount if pk else none, 'Everyone in the muster of this ' ~ per ~ ' (ignored groups such as OTHERS left out). Click to see everyone.', neutral=True, attrs='data-drill="headcount" role="button" tabindex="0"') }}
+  {{ ui.mini('New joinees', k.new_joinees, k.new_joinees, pk.new_joinees if pk else none, 'Date of joining in this ' ~ per ~ ' (employee master / Date of Joining report).', 'good' if k.new_joinees else '', neutral=True, attrs='data-drill="joiners" role="button" tabindex="0"') }}
+  {{ ui.mini('Left employees', k.exits, k.exits, pk.exits if pk else none, 'Date of leaving in this ' ~ per ~ ' (Date of Leaving report / employee master).', 'warn' if k.exits else '', attrs='data-drill="exits" role="button" tabindex="0"') }}
   {{ ui.mini('Total attendance', (k.attendance_rate|n(1)) ~ '%', k.attendance_rate, pk.attendance_rate if pk else none, 'Days present ÷ working days (week days − holidays) of everyone in the muster. Present includes WFH and on-duty days.', good_up=True, unit='%') }}
-  {{ ui.mini('Present all days', k.present_all_days ~ ' headcount', k.present_all_days, pk.present_all_days if pk else none, 'Headcount present on every working day of the month (no leave, no unapplied leave, no half day).', 'good' if k.present_all_days else '', good_up=True, attrs='data-drill="present_all" role="button" tabindex="0"') }}
+  {{ ui.mini('Present all days', k.present_all_days ~ ' headcount', k.present_all_days, pk.present_all_days if pk else none, 'Headcount present on every working day of the ' ~ per ~ ' (no leave, no unapplied leave, no half day).', 'good' if k.present_all_days else '', good_up=True, attrs='data-drill="present_all" role="button" tabindex="0"') }}
 </div>
 
 {% if can_hr and wf %}
@@ -45,17 +59,24 @@
 </div>
 
 <section class="pane on" data-pane="att">
-  <div class="kpis k2 mb">
-    {{ ui.kpi('Leave deductions', k.deduction_employees, 'calendar-days', 'bad' if k.deduction_employees else '', '/periods/' ~ key ~ '?f=deduction',
+  <div class="kpis mb" id="att-cards">
+    {{ ui.kpi('Leave deductions', k.deduction_employees, 'calendar-days', 'bad' if k.deduction_employees else '', none,
          'headcount with a leave deduction (hours or WFH)', 'headcount' ~ ' · ' ~ (k.deduction_days|n) ~ ' days', cmp=ui.vs(k.deduction_employees, pk.deduction_employees if pk else none),
-         tip='Headcount who lose leave this month: ½ day per ' ~ (policy.shortfall_block_hours|n) ~ ' h short of the required hours (exempt groups excepted) plus ' ~ (policy.wfh_excess_deduction_days|n) ~ ' day per WFH day above ' ~ (policy.wfh_limit_days|n) ~ ' not approved. Days = their total deduction.') }}
-    {{ ui.kpi('Unapplied leave (absent)', k.absent_people, 'calendar-x', 'bad' if k.absent_people else '', '/periods/' ~ key ~ '?f=absent',
+         tip='Headcount who lose leave this ' ~ per ~ ': ½ day per ' ~ (policy.shortfall_block_hours|n) ~ ' h short of the required hours (exempt groups excepted) plus ' ~ (policy.wfh_excess_deduction_days|n) ~ ' day per WFH day above ' ~ (policy.wfh_limit_days|n) ~ ' not approved. Days = their total deduction. Click to see who.', attrs='data-drill="deduction" role="button" tabindex="0"') }}
+    {{ ui.kpi('Unapplied leave (absent)', k.absent_people, 'calendar-x', 'bad' if k.absent_people else '', none,
          'absent without leave applied', 'headcount' ~ ' · ' ~ (k.absent_days|n) ~ ' days', cmp=ui.vs(k.absent_people, pk.absent_people if pk else none),
-         tip='Headcount absent on a working day (greytHR “A”) with no leave applied; days = their total, in half days. Leave, comp-off and loss of pay (counted as leave) are not included.') }}
+         tip='Headcount absent on a working day (greytHR “A”) with no leave applied; days = their total, in half days. Leave, comp-off and loss of pay (counted as leave) are not included. Click to see who.', attrs='data-drill="absent" role="button" tabindex="0"') }}
+    {{ ui.kpi('Leaves taken', k.leave_people, 'calendar', 'bad' if k.leave_people else '', none,
+         'headcount who took leave (incl. comp-off)', 'headcount · ' ~ (k.leave_taken_days|n) ~ ' days', cmp=ui.vs(k.leave_people, pk.leave_people if pk else none, neutral=True),
+         tip='Headcount with leave on a working day — paid leave (PL / SL / CL, loss of pay counted as leave) or comp-off taken; days = their total, in half days. Click to see who, with leave and comp-off apart.', attrs='data-drill="leaves" role="button" tabindex="0"') }}
+    {{ ui.kpi('Comp-offs earned', k.compoff_people, 'award', 'bad' if k.compoff_people else '', none,
+         'headcount who earned a comp-off', 'headcount · ' ~ (k.compoff_earned|n) ~ (' day' if k.compoff_earned == 1 else ' days'), cmp=ui.vs(k.compoff_people, pk.compoff_people if pk else none, neutral=True),
+         tip='Headcount who earned a comp-off: one for each weekly off / holiday with at least ' ~ (policy.comp_off_min_hours|n) ~ ' h worked (not on a restricted holiday); days = comp-offs earned in total. Click to see who.', attrs='data-drill="compoff" role="button" tabindex="0"') }}
   </div>
   <div class="grid g-2-1">
-    <div class="card"><div class="hd"><h2>Daily attendance {{ ui.info('Each working day: headcount present in office / on site, working from home, on leave (incl. comp-off) and with unapplied leave (half days count ½). Dates in red, weekdays in grey. Hover for the day and totals; click a bar to see who.') }}</h2><span class="sub">headcount per working day · click a bar to see who</span></div><div class="bd"><div class="chartbox"><canvas id="cDaily"></canvas></div></div></div>
-    <div class="card"><div class="hd"><h2>Unapplied leave (absent) {{ ui.info('Everyone with unapplied leave this month — days absent without leave applied, highest first.') }}</h2></div><div class="bd" style="padding-top:4px">{{ ui.toplist(m.top.absent, 'days', key) }}</div></div>
+    {% if R %}<div class="card"><div class="hd"><h2>Attendance by month {{ ui.info('Each month of the period: days present in office / on site, WFH days, leave days (incl. comp-off) and unapplied leave days, of everyone (half days count ½). Click a bar to see who.') }}</h2><span class="sub">days per month · click a bar to see who</span></div>
+    {% else %}<div class="card"><div class="hd"><h2>Daily attendance {{ ui.info('Each working day: headcount present in office / on site, working from home, on leave (incl. comp-off) and with unapplied leave (half days count ½). Dates in red, weekdays in grey. Hover for the day and totals; click a bar to see who.') }}</h2><span class="sub">headcount per working day · click a bar to see who</span></div>{% endif %}<div class="bd"><div class="chartbox"><canvas id="cDaily"></canvas></div></div></div>
+    <div class="card"><div class="hd"><h2>Unapplied leave (absent) {{ ui.info('Everyone with unapplied leave this ' ~ per ~ ' — days absent without leave applied, highest first.') }}</h2></div><div class="bd" style="padding-top:4px">{{ ui.toplist(m.top.absent, 'days', key) }}</div></div>
   </div>
 </section>
 
@@ -107,7 +128,6 @@
     {{ ui.mini('Avg hours per present day', k.avg_work_hours, k.avg_work_hours, pk.avg_work_hours if pk else none, 'Average of each person’s average worked hours on days present (metrics groups only).', good_up=True, unit=' h') }}
     {{ ui.mini('Hours shortfall > 20 h', k.shortfall_people ~ ' headcount', k.shortfall_people, pk.shortfall_people if pk else none, 'Headcount whose actual hours are more than 20 h below their required hours this month (before any exemption).', 'bad' if k.shortfall_people else '', attrs='data-drill="short20" role="button" tabindex="0"') }}
     {{ ui.mini('Excess hours > 20 h', k.excess_people ~ ' headcount', k.excess_people, pk.excess_people if pk else none, 'Headcount who worked more than 20 h above their required hours this month.', 'good' if k.excess_people else '', good_up=True, attrs='data-drill="excess20" role="button" tabindex="0"') }}
-    {{ ui.mini('Comp-offs earned', k.compoff_people ~ ' headcount', k.compoff_people, pk.compoff_people if pk else none, 'Headcount who earned a comp-off: one for each weekly off / holiday with at least ' ~ (policy.comp_off_min_hours|n) ~ ' h worked (not on a restricted holiday). Below, the comp-off days in total.', 'bad' if k.compoff_people else '', under=(k.compoff_earned|n) ~ (' day' if k.compoff_earned == 1 else ' days'), neutral=True, attrs='data-drill="compoff" role="button" tabindex="0"') }}
   </div>
   <div class="grid g3">
     <div class="card"><div class="hd"><h2>Hours shortfall {{ ui.info('Hours below the required hours (days present × hours per day), with the leave deduction it causes.') }}</h2></div><div class="bd" style="padding-top:4px">{{ ui.toplist(m.top.shortfall, 'h', key, neg=True, empty="Nobody is short.") }}</div></div>
@@ -157,7 +177,7 @@ const M = {{ m|tojson_safe }}; const C = HSCO.colors; const KEY = M.period.key;
 const emp = (e) => `/periods/${KEY}/employee/${e}`;
 const drill = (title, sub, rows, col, extra) => HSCO.drill(Object.assign({title, sub, rows, who: M.who, href: emp, cols: [col], csv: title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + KEY}, extra || {}));
 const dmy = (s) => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return isNaN(d) ? s : d.toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'}).replace(/ /g, '-'); };
-const onKey = (el, go) => { el.addEventListener('click', go); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); };
+const onKey = (el, go) => { el.addEventListener('click', go); el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } }); };
 // month-end checklist (v1.16): corrections made in greytHR; downloads from here
 document.querySelectorAll('#checklist [data-cl]').forEach((b) => b.addEventListener('click', async () => {
   const done = b.dataset.cl === 'done';
@@ -207,23 +227,34 @@ const LISTS = {
   short20: ['Hours shortfall > 20 h', () => M.top.shortfall.filter((x) => x.value > 20).map((x) => [x.emp_no, x.value]), {label: 'Hours short', dec: 2}],
   excess20: ['Excess hours > 20 h', () => M.top.excess_hours.filter((x) => x.value > 20).map((x) => [x.emp_no, x.value]), {label: 'Hours over', dec: 2}],
   compoff: ['Comp-offs earned', () => M.top.compoff_earned.map((x) => [x.emp_no, x.value]), {label: 'Comp-offs', dec: 0}],
+  deduction: ['Leave deductions', () => M.person_rows.filter((r) => r[8] > 0).sort((a, b) => b[8] - a[8]).map((r) => [r[0], r[8]]), {label: 'Deduction days', dec: 2}, 'deduction'],
+  absent: ['Unapplied leave (absent)', () => M.top.absent.map((x) => [x.emp_no, x.value]), {label: 'Days', dec: 1}, 'absent'],
+  leaves: ['Leaves taken', () => M.person_rows.filter((r) => r[2] + r[3] > 0).sort((a, b) => (b[2] + b[3]) - (a[2] + a[3])).map((r) => [r[0], r[2], r[3], r[2] + r[3]]),
+           [{label: 'Leave', dec: 1}, {label: 'Comp-off', dec: 1}, {label: 'Total', dec: 1}]],
 };
-document.querySelectorAll('.mini[data-drill]').forEach((el) => { const L = LISTS[el.dataset.drill]; if (!L) return;
-  onKey(el, () => { const rows = L[1](); for (const r of rows) if (!M.who[r[0]]) { const e = [...M.people.joiners, ...M.people.exits].find((x) => x.emp_no === r[0]); if (e) M.who[r[0]] = [e.name, e.group || '']; }
-    drill(L[0], M.period.label, rows, L[2]); }); });
+document.querySelectorAll('.mini[data-drill], .kpi[data-drill]').forEach((el) => { const L = LISTS[el.dataset.drill]; if (!L) return;
+  onKey(el, (e) => { if (e && e.target && e.target.closest && e.target.closest('.info-i')) return;
+    const rows = L[1](); for (const r of rows) if (!M.who[r[0]]) { const x = [...M.people.joiners, ...M.people.exits].find((x) => x.emp_no === r[0]); if (x) M.who[r[0]] = [x.name, x.group || '']; }
+    HSCO.drill({title: L[0], sub: M.period.label, rows, who: M.who, href: emp, cols: Array.isArray(L[2]) ? L[2] : [L[2]],
+      csv: L[0].toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + KEY,
+      link: (L[3] && !M.multi) ? {href: `/periods/${KEY}?f=${L[3]}`, text: 'Show these on the payroll leave sheet'} : undefined}); }); });
+// period selector: Month / Quarter / Half year / Year / All months go at once; Custom shows from / to
+(() => { const f = document.getElementById('span-form'); if (!f) return; const k = f.querySelector('#span-kind'), cu = f.querySelector('.span-custom');
+  const sync = () => { const on = k.value === 'custom'; cu.hidden = !on; cu.querySelectorAll('select').forEach((s) => { s.disabled = !on; }); };
+  sync(); k.addEventListener('change', () => { sync(); if (k.value !== 'custom') f.submit(); }); })();
 // WFH: everyone / over the limit
 document.querySelectorAll('[data-wfh-chips] .chip').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('[data-wfh-chips] .chip').forEach((x) => x.classList.toggle('on', x === b));
   document.getElementById('wfh-all').hidden = b.dataset.wfh === 'over'; document.getElementById('wfh-over').hidden = b.dataset.wfh !== 'over'; }));
 // daily attendance: present (office / on site), WFH, leave, unapplied leave — all bars (owner, v1.16)
 const SERIES = ['present', 'wfh', 'leave', 'absent'], SLABEL = {present: 'Present', leave: 'On leave', absent: 'Unapplied leave (absent)', wfh: 'Working from home'};
-HSCO.chart('cDaily',{type:'bar',dates:M.daily.map(x=>x.date),total:true,xLines:M.daily.map(x=>[String(+x.date.slice(8)), x.wd[0]]),data:{labels:M.daily.map(x=>(+x.date.slice(8))+' '+x.wd[0]),datasets:[
+HSCO.chart('cDaily',{type:'bar',total:true,...(M.multi ? {} : {dates:M.daily.map(x=>x.date),xLines:M.daily.map(x=>[String(+x.date.slice(8)), x.wd[0]])}),data:{labels:M.daily.map(x=>M.multi ? x.label : (+x.date.slice(8))+' '+x.wd[0]),datasets:[
  {label:'Present',data:M.daily.map(x=>x.present||0),backgroundColor:C.brand,stack:'a'},
  {label:'WFH',data:M.daily.map(x=>x.wfh||0),backgroundColor:C.violet,stack:'a'},
  {label:'Leave',data:M.daily.map(x=>(x.leave||0)),backgroundColor:C.ok,stack:'a'},
  {label:'Unapplied leave (absent)',data:M.daily.map(x=>(x.absent||0)),backgroundColor:C.bad,stack:'a'}]},
  options:{scales:{x:{stacked:true},y:{stacked:true}}},
- drill:(i, ds) => { const d = M.daily[i], s = SERIES[ds]; drill(SLABEL[s] + ' — ' + HSCO.dayLabel(d.date), 'half days count ½', (M.drill.daily[d.date] || {})[s] || [], {label: 'Days', dec: 1}); }});
+ drill:(i, ds) => { const d = M.daily[i], s = SERIES[ds]; drill(SLABEL[s] + ' — ' + (M.multi ? d.label : HSCO.dayLabel(d.date)), 'half days count ½', (M.drill.daily[d.date] || {})[s] || [], {label: 'Days', dec: 1}); }});
 // first punch of the day: headcount by their usual arrival, four ranges (owner, v1.16)
 HSCO.chart('cIn',{type:'bar',share:true,data:{labels:M.in_time_hist.map(x=>x.bucket),datasets:[{label:'Headcount',data:M.in_time_hist.map(x=>x.count),backgroundColor:M.in_time_hist.map((x,i)=>i>=2?C.warn:C.brand)}]},
  options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:(it)=>'Usual first punch '+M.in_time_hist[it[0].dataIndex].bucket}}}},

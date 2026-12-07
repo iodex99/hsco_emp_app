@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse, Response
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -32,6 +32,28 @@ def exports_page(c: Ctx = Depends(viewer)):
     from app.services.locations import months_with_signins
     signin_ids = {p.id for p in months_with_signins(c.db)}
     return render(c, "exports.html", signin_ids=signin_ids)
+
+
+@router.get("/exports/span.xlsx")
+def export_span_xlsx(period: str = "", span: str = "", frm: str = Query("", alias="from"), to: str = "",
+                     c: Ctx = Depends(viewer)):
+    """The Overview's period (quarter / half year / year / all months / custom, v1.17) as one workbook."""
+    from app.reports.excel import build_span_workbook
+    from app.services import span as SP
+    from app.routes.pages import pick_period
+    p = pick_period(c, period or to or None)
+    if p is None:
+        raise HTTPException(404, "No month yet")
+    sp = SP.resolve(c.db, p, span, frm, to)
+    if not sp.is_range:
+        return export_xlsx(p.key, c)
+    if not sp.periods:
+        raise HTTPException(404, "No calculated month in this period")
+    data = build_span_workbook(c.db, sp)
+    audit(c.db, c.user, "export.xlsx", "period", sp.key, {"period": sp.label}, ip=c.ip)
+    label = sp.label.replace("–", "-").replace("/", "-")          # a download header takes plain characters only
+    name = f"{PRODUCT} - {label}{' - Locked' if sp.status == 'FINALISED' else ''}.xlsx"
+    return Response(data, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/exports/{key}.xlsx")
