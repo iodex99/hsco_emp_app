@@ -22,6 +22,7 @@ certain month … also the reports generated also shall work on the same lines".
     per month), **By group**, **Headcount Movement**. File: `Attendance MIS - Aug-Oct 2026.xlsx`.
   - **PDF ▾ This page** prints the period as shown; *Full report* stays a single-month report.
   - The month picker at the top keeps the chosen kind (e.g. stays on Quarter).
+- CI: the step that names failing tests no longer stops on non-ASCII text in a test message.
 
 ## 1.16.3 — 2026-12-03 — one "Where headcount punched" list; checklist downloads the Excel only
 Owner: "remove the pdf button from the progress bar" / "club wfh and on duty in the above list only with the list and

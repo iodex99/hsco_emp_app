@@ -11,6 +11,11 @@ def esc(s: str) -> str:
 
 
 def main(path: str) -> int:
+    # the runner's console is not UTF-8: a test message with "–" or "·" must not stop the annotations (v1.17.0)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
     try:
         root = ET.parse(path).getroot()
     except (OSError, ET.ParseError) as ex:
